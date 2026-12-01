@@ -12,6 +12,7 @@ import Footer from './components/sections/Footer'
 import ServicesPage from './pages/ServicesPage'
 import GuidesPage from './pages/GuidesPage'
 import ContactsPage from './pages/ContactsPage'
+import CasesPage from './pages/CasesPage'
 import PropertyPage from './pages/PropertyPage'
 import { propertyBySlug } from './content/portfolio'
 import { parseLocation, useDocumentTitle, useI18n } from './i18n'
@@ -41,7 +42,11 @@ const routes = {
   '/services': ServicesPage,
   '/guides': GuidesPage,
   '/contacts': ContactsPage,
+  '/cases': CasesPage,
 }
+
+// Pages whose top is light: the header starts dark-on-light there (see Header).
+const lightTop = new Set([CasesPage])
 
 export default function App() {
   // The /en prefix only picks the language (see src/i18n); the rest of the path picks the page.
@@ -53,7 +58,7 @@ export default function App() {
 
   return (
     <>
-      <Header />
+      <Header light={!property && lightTop.has(Page)} />
       <main>
         {property ? <PropertyPage key={property.slug} property={property} /> : <Page />}
       </main>

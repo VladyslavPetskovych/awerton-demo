@@ -35,7 +35,7 @@ function GuidesHero() {
   return (
     // @container: lets the text column line up with the centred 1440 container on wide
     // screens while the photo still runs to the right edge.
-    <section id="top" className="@container relative overflow-hidden bg-ink text-ivory">
+    <section id="top" className="@container relative overflow-clip bg-ink text-ivory">
       <SparkleShape className="pointer-events-none absolute top-[116px] right-[-14px] w-[78px] text-stone/25 lg:top-[168px] lg:right-auto lg:left-[calc(50%-139px)] lg:w-[166px]" />
 
       <div className="relative pt-[108px] md:pt-[155px] lg:grid lg:grid-cols-[722fr_718fr] lg:pt-[123.5px]">

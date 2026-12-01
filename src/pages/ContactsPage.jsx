@@ -42,7 +42,7 @@ function ContactHero() {
   ]
 
   return (
-    <section id="top" className="relative overflow-hidden bg-[#161515] text-ivory">
+    <section id="top" className="relative overflow-clip bg-[#161515] text-ivory">
       {/* Full-width rule under the header nav (desktop only — the mobile header has its own). */}
       <div className="absolute inset-x-0 top-[123px] hidden h-px bg-ivory/40 md:block" aria-hidden="true" />
 

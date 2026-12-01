@@ -44,7 +44,13 @@
   to = "/index.html"
   status = 200
 
-# Property pages: /portfolio/aristo, /portfolio/prime-rest, /portfolio/royal-apart.
+[[redirects]]
+  from = "/cases"
+  to = "/index.html"
+  status = 200
+
+# Case pages: /portfolio/<slug> (aristo, royal-apart, aristo-restaurant, austrian-aparthotel,
+# prime-rest, felis).
 [[redirects]]
   from = "/portfolio/*"
   to = "/index.html"

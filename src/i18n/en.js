@@ -7,6 +7,7 @@ export default {
     services: 'Our services — AWERTON',
     guides: 'Guides & tips — AWERTON',
     contacts: 'Contacts — AWERTON',
+    cases: 'Cases & portfolio — AWERTON',
   },
 
   tagline: 'Management you can trust. Results you can feel.',
@@ -91,9 +92,32 @@ export default {
       aristo: 'Boutique hotel',
       primeRest: 'Short-term rental',
       royalApart: 'Private apartments',
+      aristoRestaurant: 'Hotel restaurant',
+      austrianAparthotel: 'Aparthotel',
+      felis: 'Restaurant',
     },
     open: 'View property',
     moreTitle: 'More from our portfolio',
+  },
+
+  // The /cases page: every case as a card, filtered by type.
+  cases: {
+    home: 'Home',
+    breadcrumb: 'Cases',
+    eyebrow: 'Cases',
+    title: 'Our portfolio',
+    text: 'Explore our collection of distinctive hotels and residences, where thoughtful design, exceptional hospitality, and professional property management come together to create lasting value.',
+    filterLabel: 'Filter cases by type',
+    types: {
+      all: 'All Projects',
+      hotels: 'Hotels',
+      apartments: 'Apartments',
+      residences: 'Residences',
+      restaurants: 'Restaurants',
+    },
+    since: 'Under management since',
+    open: 'View case',
+    empty: 'No cases of this type yet.',
   },
 
   // Property pages (/portfolio/<slug>). Texts for each property: src/content/portfolio.
@@ -108,6 +132,7 @@ export default {
       management: 'Management',
     },
     managedBy: 'AWERTON',
+    since: 'since', // "AWERTON · since 2023"
     cta: 'Discuss your property',
     galleryEyebrow: 'Gallery',
     playVideo: 'Play video',

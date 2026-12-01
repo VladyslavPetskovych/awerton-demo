@@ -1,14 +1,15 @@
-import { hd, properties, propertyHref } from '../../content/portfolio'
+import { featured, hd, propertyHref } from '../../content/portfolio'
 import { useI18n } from '../../i18n'
 import { PillButton, SectionTitle } from '../ui'
 
 /**
- * Portfolio cards — each opens that property's page (/portfolio/<slug>).
+ * Logo cards for the featured properties — each opens that property's page
+ * (/portfolio/<slug>); the button opens every case on /cases.
  * On a property page pass `exclude` (its slug) to show only the other properties.
  */
 export default function Portfolio({ exclude }) {
   const { t, href } = useI18n()
-  const items = exclude ? properties.filter((p) => p.slug !== exclude) : properties
+  const items = exclude ? featured.filter((p) => p.slug !== exclude) : featured
   const two = items.length === 2
 
   return (
@@ -21,7 +22,7 @@ export default function Portfolio({ exclude }) {
           </p>
         </div>
         <PillButton
-          href={href(exclude ? '/#portfolio' : propertyHref(items[0].slug))}
+          href={href('/cases')}
           className="self-start md:self-center"
         >
           {t.portfolio.button}

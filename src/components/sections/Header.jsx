@@ -8,7 +8,7 @@ import { PillButton } from '../ui'
 // Labels come from t.nav[key].
 export const navLinks = [
   { href: '/services', key: 'services' },
-  { href: '/#portfolio', key: 'portfolio' },
+  { href: '/cases', key: 'portfolio' },
   { href: '/guides', key: 'guides' },
   { href: '/contacts', key: 'contacts' },
 ]
@@ -18,15 +18,19 @@ const COLLAPSE_AT = 48
 
 // Shared easing — a soft "expo out" that matches the site's fade-up animation.
 const EASE = 'ease-[cubic-bezier(0.22,1,0.36,1)]'
+// Desktop bar: backdrop, colours and the compact size all change together, in one quick move.
+const BAR = `duration-[450ms] ${EASE}`
 
 function useScrolled(threshold) {
-  const [scrolled, setScrolled] = useState(false)
+  // Start from the real position so a reload mid-page doesn't animate the header on arrival.
+  const [scrolled, setScrolled] = useState(() => window.scrollY > threshold)
 
   useEffect(() => {
     let frame = 0
     const update = () => {
       frame = 0
-      setScrolled(window.scrollY > threshold)
+      // A little hysteresis: a slow scroll or trackpad bounce around the line doesn't flicker.
+      setScrolled((was) => window.scrollY > (was ? threshold / 2 : threshold))
     }
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update)
@@ -125,7 +129,12 @@ function LanguageSwitcher() {
   )
 }
 
-export default function Header() {
+/**
+ * `light`: the page starts on a light background (e.g. /cases), so the header is drawn
+ * dark-on-light until the page scrolls — after that it sits on its own dark backdrop
+ * (desktop bar / mobile dock) and switches back to light type.
+ */
+export default function Header({ light: lightPage = false }) {
   const { lang, setLang, t, href } = useI18n()
   const [open, setOpen] = useState(false)
   const isCompactViewport = useMediaQuery(COMPACT_QUERY)
@@ -133,6 +142,7 @@ export default function Header() {
   // Mobile/tablet: collapse into the corner dock. Desktop: keep the full bar on a frosted backdrop.
   const scrolled = pastTop && isCompactViewport
   const frosted = pastTop && !isCompactViewport
+  const light = lightPage && !pastTop
 
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
@@ -144,7 +154,7 @@ export default function Header() {
   // Staggered exit/entry: on collapse the nav leaves first and the top row last;
   // on expand the order reverses so the bar rebuilds from the top down.
   const fade = (outDelay, inDelay) =>
-    `transition-[opacity,translate,filter] duration-500 ${EASE} ${
+    `transition-[opacity,translate,filter,padding] duration-500 ${EASE} ${
       scrolled
         ? `pointer-events-none -translate-y-3 opacity-0 blur-[2px] ${outDelay}`
         : `pointer-events-auto translate-y-0 opacity-100 blur-none ${inDelay}`
@@ -154,18 +164,27 @@ export default function Header() {
     // The header itself ignores pointer events so the empty, transparent area never blocks the page;
     // interactive children opt back in.
     // Always fixed. Mobile/tablet collapse into the corner dock; desktop gains a frosted backdrop.
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-30 animate-fade-in text-ivory">
+    <header
+      className={`pointer-events-none fixed inset-x-0 top-0 z-30 animate-header-in transition-colors ${BAR} ${
+        light ? 'text-charcoal' : 'text-ivory'
+      }`}
+    >
       {/* Solid brand-black backdrop (desktop), shown once the page scrolls. Kept on its own layer
           so it can fade in without affecting the header's children. */}
       <div
         aria-hidden="true"
-        className={`absolute inset-0 -z-10 bg-ink transition-opacity duration-700 ${EASE} ${
+        className={`absolute inset-0 -z-10 bg-ink shadow-[0_18px_40px_-28px_rgba(0,0,0,0.7)] transition-opacity ${BAR} ${
           frosted ? 'pointer-events-auto opacity-100' : 'opacity-0'
         }`}
       />
       <div className="container-page">
-        {/* 3-column grid keeps the logo centred while guaranteeing it never overlaps the side controls. */}
-        <div className="grid h-[76px] grid-cols-[1fr_auto_1fr] items-center gap-2">
+        {/* 3-column grid keeps the logo centred while guaranteeing it never overlaps the side controls.
+            On desktop the bar slims down a little once it has its backdrop. */}
+        <div
+          className={`grid grid-cols-[1fr_auto_1fr] items-center gap-2 transition-[height] ${BAR} ${
+            frosted ? 'h-16' : 'h-[76px]'
+          }`}
+        >
           {/* Corner dock — the burger always lives here; on scroll it gains a glass pill and the crystal mark. */}
           <div
             className={`pointer-events-auto -ml-3 flex h-12 items-center justify-self-start rounded-full border px-3 transition-[background-color,border-color,box-shadow,backdrop-filter] duration-700 md:-ml-4 md:px-4 ${EASE} ${
@@ -211,7 +230,11 @@ export default function Header() {
           </div>
 
           <a href={href('/')} aria-label={t.header.home} inert={scrolled} className={fade('delay-150', 'delay-0')}>
-            <AwertonWordmark className="h-auto w-[96px] text-ivory min-[400px]:w-[112px] sm:w-[150px]" />
+            <AwertonWordmark
+              className={`h-auto w-[96px] transition-[color,scale] ${BAR} min-[400px]:w-[112px] sm:w-[150px] ${
+                light ? 'text-charcoal' : 'text-ivory'
+              } ${frosted ? 'scale-[0.88]' : 'scale-100'}`}
+            />
           </a>
 
           <div
@@ -221,16 +244,19 @@ export default function Header() {
             className={`relative z-20 flex items-center gap-4 justify-self-end sm:gap-9 ${fade('delay-150', 'delay-0')}`}
           >
             <LanguageSwitcher />
-            <PillButton href="#request" tone="ivory" className="h-10 px-2.5 text-[13px] min-[400px]:px-3 min-[400px]:text-sm sm:h-[46px] sm:px-4 sm:text-base">
+            <PillButton href="#request" tone={light ? 'stone' : 'ivory'} className="h-10 px-2.5 text-[13px] min-[400px]:px-3 min-[400px]:text-sm sm:h-[46px] sm:px-4 sm:text-base">
               <span className="min-[400px]:hidden">{t.header.contactShort}</span>
               <span className="hidden min-[400px]:inline">{t.header.contactLong}</span>
             </PillButton>
           </div>
         </div>
 
-        {/* Divider retracts into / draws out from the centre. */}
+        {/* Divider retracts into / draws out from the centre (mobile dock); on the desktop bar it
+            just softens so it doesn't cut the black band in two. */}
         <div
-          className={`h-px origin-center bg-ivory/60 transition-[scale,opacity] delay-75 duration-700 ${EASE} ${
+          className={`h-px origin-center transition-[scale,opacity,background-color] ${BAR} max-lg:delay-75 max-lg:duration-700 ${
+            light ? 'bg-charcoal/40' : frosted ? 'bg-ivory/20' : 'bg-ivory/60'
+          } ${
             scrolled ? 'scale-x-0 opacity-0' : 'scale-x-100 opacity-100'
           }`}
         />
@@ -238,13 +264,14 @@ export default function Header() {
         <nav
           aria-label={t.header.primaryNav}
           inert={scrolled}
-          className={`hidden justify-center gap-[33px] pt-[15px] pb-[15px] md:flex ${fade('delay-0', 'delay-150')}`}
+          // The re-entry delay is for the mobile dock only; on desktop it would hold back the bar's resize.
+          className={`hidden justify-center gap-[33px] md:flex lg:duration-[450ms] ${frosted ? 'py-[11px]' : 'py-[15px]'} ${fade('delay-0', 'max-lg:delay-150')}`}
         >
           {navLinks.map((link) => (
             <a
               key={link.href}
               href={href(link.href)}
-              className="relative font-sans text-base font-light uppercase transition hover:text-gold after:absolute after:inset-x-0 after:-bottom-1.5 after:h-px after:origin-center after:scale-x-0 after:bg-current after:transition-transform after:duration-500 after:ease-[cubic-bezier(0.22,1,0.36,1)] hover:after:scale-x-100"
+              className={`relative font-sans text-base font-light uppercase transition ${light ? 'hover:text-stone' : 'hover:text-gold'} after:absolute after:inset-x-0 after:-bottom-1.5 after:h-px after:origin-center after:scale-x-0 after:bg-current after:transition-transform after:duration-500 after:ease-[cubic-bezier(0.22,1,0.36,1)] hover:after:scale-x-100`}
             >
               {t.nav[link.key]}
             </a>
@@ -259,7 +286,7 @@ export default function Header() {
         aria-modal="true"
         aria-label={t.header.siteMenu}
         inert={!open}
-        className={`fixed inset-0 z-40 flex flex-col bg-ink transition-opacity duration-500 ${
+        className={`fixed inset-0 z-40 flex flex-col bg-ink text-ivory transition-opacity duration-500 ${
           open ? 'pointer-events-auto opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >

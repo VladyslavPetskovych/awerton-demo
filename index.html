@@ -52,9 +52,9 @@
     <link rel="preload" href="/fonts/RobotoFlex-Variable.ttf" as="font" type="font/ttf" crossorigin />
 
     <!--
-      Loading screen: a spinning, shining 3D crystal (raw WebGL, no library) shown before the
-      app bundle has even downloaded. Full intro once per session; on later page loads it only
-      appears if loading is slow. While it is up, the page's own entrance animations are held
+      Loading screen: a spinning 3D crystal drawn in a flat 2D style (raw WebGL, no library) shown
+      before the app bundle has even downloaded. On every page load it runs for 1.5 s: one full turn
+      of the crystal, ending face-on, then it lifts. While it is up, the page's own entrance animations are held
       (html.pl-lock) so they play as the loader lifts. Markup and script are at the top of <body>.
     -->
     <style>
@@ -86,7 +86,6 @@
       /* The crystal stage sits at the exact centre of the screen; the wordmark hangs below it. */
       .pl-inner { position: relative; }
       .pl-caption { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; }
-      #preloader.pl-quiet .pl-inner { animation: pl-in 0.6s 0.45s both; }
 
       .pl-stage { position: relative; width: min(230px, 56vw); aspect-ratio: 3 / 4; animation: pl-in 1.2s cubic-bezier(0.22, 1, 0.36, 1) both; }
       .pl-stage canvas, .pl-fallback { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -167,26 +166,28 @@
         if (!el) return
         var root = document.documentElement
         var still = matchMedia('(prefers-reduced-motion: reduce)').matches
-        // TESTING: keeps the loader up for 5 s on every page load (full intro each time).
-        // Set to 0 or delete this line to restore normal timing.
-        var TEST_HOLD_MS = 5000
-        var seen = false
-        try { seen = !TEST_HOLD_MS && sessionStorage.getItem('awerton-intro') === '1' } catch (e) {}
+        // TESTING: set to e.g. 5000 to keep the loader up that long on every page load.
+        var TEST_HOLD_MS = 0
         if (/^\/en(\/|$)/.test(location.pathname)) el.setAttribute('aria-label', 'Loading AWERTON')
-        if (seen) el.classList.add('pl-quiet')
         root.classList.add('pl-lock')
 
-        // Minimum time on screen: the full intro once per session, nothing extra afterwards.
-        var MIN = TEST_HOLD_MS || (still ? 400 : seen ? 0 : 2600)
+        // The whole animation: one full turn of the crystal in TURN ms, on every page load. The
+        // loader leaves when a turn completes (crystal at rest, face-on) and the page has loaded —
+        // so normally at exactly 1.5 s; on a slow load it keeps turning and leaves at a later turn.
+        var TURN = 1500
+        var MIN = TEST_HOLD_MS || (still ? 400 : TURN)
         var loaded = document.readyState === 'complete'
         addEventListener('load', function () { loaded = true })
         setTimeout(function () { loaded = true }, 8000) // never hold the page hostage
 
         // ---------------------------------------------------------------- 3D crystal (WebGL)
-        // The AWERTON mark in 3D. The body is a smooth double cone, so its silhouette is the mark's
-        // rhombus from every angle. The mark's inner strokes are white tubes laid onto the body's
-        // front (and, turned 180°, its back): seen straight-on they draw the logo exactly, and as the
-        // crystal spins they wrap around it. The outline is the silhouette, so it stays facing us.
+        // The AWERTON mark as a cut crystal, drawn like a flat 2D illustration. The body is an
+        // eight-sided double pyramid seen straight-on (orthographic, so nothing bulges towards us),
+        // and every facet is one flat tone: lit facets a warm grey, shaded ones near black, with no
+        // gloss or reflections. The mark's inner strokes are a 2D texture printed onto the facets,
+        // projected from the front: straight-on (front or back, the mark is symmetric) they draw the
+        // logo exactly, and as the crystal turns they fold and foreshorten across the facet edges.
+        // The outline is the crystal's silhouette, a flat line that always faces us.
         function createCrystal(cv) {
           var gl = cv.getContext('webgl', { antialias: true, alpha: true, premultipliedAlpha: true })
           if (!gl) return null
@@ -195,8 +196,13 @@
           // Mark coordinates: X = (x - 540) / 200, Y = (545 - y) / 200 in the brand vector's space.
           // Outline stroke centre: apex Y 1.375 / -1.325, corners X ±0.96 at Y 0.025.
           var RO = 0.96, HO = 1.35, GY = 0.025 // outline (stroke centre), girdle height
-          var R = 0.93, H = 1.31 // glass body, just inside the outline stroke
-          var TUBE = 0.0325 // stroke half-width
+          var R = 0.95, H = 1.335 // body, just inside the outline stroke
+          var HALF = 0.0325 // stroke half-width
+          // Facets around the girdle. A multiple of 4, so facing front (or back) there is a corner
+          // exactly at each side and the silhouette is the mark's full-width rhombus.
+          var SIDES = 8
+          var VIEW = 2 * 12 * Math.tan(0.17) // mark units across the canvas height
+          var TEX = 1.45 // the stroke texture spans ±TEX mark units each way
 
           function mirror(pts) { return pts.map(function (p) { return [-p[0], p[1]] }) }
           var tent = [[0.02, 1.36], [0.07, 1.2], [0.125, 0.975], [0.25, 0.625], [0.35, 0.375], [0.475, 0.15], [0.6, 0.0625], [0.7, 0.02], [0.81, 0.0], [0.95, 0.04]]
@@ -218,158 +224,188 @@
                 }))
               }
             }
-            out.push(closed ? out[0] : pts[n - 1])
+            if (!closed) out.push(pts[n - 1])
             return out
           }
 
-          // A point of the flat mark → the matching point on the body's front (or back) surface.
-          function onBody(p, back) {
-            var x = (p[0] * R) / RO, y = ((p[1] - GY) * H) / HO
-            var r = R * Math.max(0, 1 - Math.abs(y) / H)
-            var s = r > 1e-4 ? Math.max(-0.985, Math.min(0.985, x / r)) : 0
-            var th = Math.asin(s), rr = r + 0.012
-            var px = rr * Math.sin(th), pz = rr * Math.cos(th)
-            return back ? [-px, y, -pz] : [px, y, pz]
-          }
-
-          function sub(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
-          function add(a, b) { return [a[0] + b[0], a[1] + b[1], a[2] + b[2]] }
-          function mulS(a, k) { return [a[0] * k, a[1] * k, a[2] * k] }
-          function dot(a, b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] }
-          function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
-          function unit(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
-
-          // Round tube along a 3D path (parallel-transported frame), pushed as pos+normal triangles.
-          function tube(path, out) {
-            var SIDES = 10, rings = [], n = path.length, prev = null
-            for (var i = 0; i < n; i++) {
-              var t = unit(sub(path[Math.min(n - 1, i + 1)], path[Math.max(0, i - 1)]))
-              var nn = prev ? unit(sub(prev, mulS(t, dot(prev, t)))) : unit(cross(t, Math.abs(t[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]))
-              prev = nn
-              var bn = cross(t, nn), ring = []
-              for (var s = 0; s < SIDES; s++) {
-                var a = (s / SIDES) * TAU
-                var d = add(mulS(nn, Math.cos(a)), mulS(bn, Math.sin(a)))
-                ring.push(add(path[i], mulS(d, TUBE)).concat(d))
-              }
-              rings.push(ring)
-            }
-            for (i = 0; i < n - 1; i++) {
-              for (s = 0; s < SIDES; s++) {
-                var q = (s + 1) % SIDES
-                out.push.apply(out, rings[i][s].concat(rings[i + 1][s], rings[i + 1][q], rings[i][s], rings[i + 1][q], rings[i][q]))
-              }
-            }
-          }
-
-          // Inner strokes: on the front, and a copy turned 180° on the back.
-          var lines = []
+          // The inner strokes, painted once into a 2D texture (coverage in the alpha channel), in
+          // mark coordinates: texture (u, v) = (X + TEX, Y + TEX) / (2 TEX).
+          var SIZE = 1024, tc = document.createElement('canvas')
+          tc.width = tc.height = SIZE
+          var ctx = tc.getContext('2d'), sc = SIZE / (2 * TEX)
+          ctx.setTransform(sc, 0, 0, sc, SIZE / 2, SIZE / 2)
+          ctx.lineWidth = 2 * HALF
+          ctx.lineCap = ctx.lineJoin = 'round'
+          ctx.strokeStyle = '#fff'
           strokes.forEach(function (stroke) {
-            var flat = spline(stroke, 14, false)
-            tube(flat.map(function (p) { return onBody(p, false) }), lines)
-            tube(flat.map(function (p) { return onBody(p, true) }), lines)
+            ctx.beginPath()
+            spline(stroke, 16, false).forEach(function (p, i) { i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]) })
+            ctx.stroke()
           })
 
-          // Outline: the rhombus with the mark's rounded corners, in the plane facing the camera.
+          // Body: girdle corners (θ = 0 faces us) and two apexes. verts[0] top, [1] bottom, [2…] girdle.
+          var verts = [[0, H, 0], [0, -H, 0]]
+          for (var i = 0; i < SIDES; i++) {
+            var th = (i / SIDES) * TAU
+            verts.push([R * Math.sin(th), 0, R * Math.cos(th)])
+          }
+          function sub3(a, b) { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]] }
+          function cross3(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
+          function unit3(a) { var l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+          // Facets with their outward normals, and every edge with the facets either side of it.
+          var facets = [], edges = {}
+          for (i = 0; i < SIDES; i++) {
+            var g0 = 2 + i, g1 = 2 + ((i + 1) % SIDES)
+            ;[[0, g0, g1], [1, g1, g0]].forEach(function (v) {
+              var a = verts[v[0]], b = verts[v[1]], c = verts[v[2]]
+              var n = unit3(cross3(sub3(b, a), sub3(c, a)))
+              if (n[0] * (a[0] + b[0] + c[0]) + n[1] * (a[1] + b[1] + c[1]) + n[2] * (a[2] + b[2] + c[2]) < 0) n = [-n[0], -n[1], -n[2]]
+              var fi = facets.push({ v: v, n: n }) - 1
+              ;[[v[0], v[1]], [v[1], v[2]], [v[2], v[0]]].forEach(function (e) {
+                var key = Math.min(e[0], e[1]) + '-' + Math.max(e[0], e[1])
+                ;(edges[key] = edges[key] || { a: e[0], b: e[1], f: [] }).f.push(fi)
+              })
+            })
+          }
+          edges = Object.keys(edges).map(function (k) { return edges[k] })
+
+          // Outline: the rhombus with the mark's rounded corners (closed, flat, facing us).
+          function unit2(x, y) { var l = Math.hypot(x, y) || 1; return [x / l, y / l] }
           var corners = [[0, HO], [RO, 0], [0, -HO], [-RO, 0]], ring2d = []
           for (var c = 0; c < 4; c++) {
             var C = corners[c], A = corners[(c + 3) % 4], B = corners[(c + 1) % 4]
-            var toA = unit(sub(A.concat(0), C.concat(0))), toB = unit(sub(B.concat(0), C.concat(0)))
+            var toA = unit2(A[0] - C[0], A[1] - C[1]), toB = unit2(B[0] - C[0], B[1] - C[1])
             var e1 = [C[0] + toA[0] * 0.1, C[1] + toA[1] * 0.1], e2 = [C[0] + toB[0] * 0.1, C[1] + toB[1] * 0.1]
             ring2d.push(e1, [C[0] * 0.55 + (e1[0] + e2[0]) * 0.225, C[1] * 0.55 + (e1[1] + e2[1]) * 0.225], e2)
             ring2d.push([C[0] + (B[0] - C[0]) / 3, C[1] + (B[1] - C[1]) / 3], [C[0] + ((B[0] - C[0]) * 2) / 3, C[1] + ((B[1] - C[1]) * 2) / 3])
           }
-          var outline = []
-          tube(spline(ring2d, 8, true).map(function (p) { return [p[0], p[1], 0] }), outline)
+          var outline = spline(ring2d, 10, true)
 
-          // Glass body: smooth double cone, triangles wound outwards.
-          var body = [], SEG = 72
-          function coneN(a, top) { return unit([H * Math.cos(a), top ? R : -R, H * Math.sin(a)]) }
-          for (var i = 0; i < SEG; i++) {
-            var a0 = (i / SEG) * TAU, a1 = ((i + 1) / SEG) * TAU, am = (a0 + a1) / 2
-            var g0 = [R * Math.cos(a0), 0, R * Math.sin(a0)], g1 = [R * Math.cos(a1), 0, R * Math.sin(a1)]
-            body.push.apply(body, [0, H, 0].concat(coneN(am, true), g1, coneN(a1, true), g0, coneN(a0, true)))
-            body.push.apply(body, [0, -H, 0].concat(coneN(am, false), g0, coneN(a0, false), g1, coneN(a1, false)))
+          function program(vs, fs, attrs) {
+            var p = gl.createProgram()
+            ;[[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].forEach(function (s) {
+              var sh = gl.createShader(s[0])
+              gl.shaderSource(sh, s[1])
+              gl.compileShader(sh)
+              gl.attachShader(p, sh)
+            })
+            attrs.forEach(function (name, loc) { gl.bindAttribLocation(p, loc, name) })
+            gl.linkProgram(p)
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) return null
+            var u = {}
+            ;['uRes', 'uS', 'uPx', 'uSweep', 'uTex', 'uCol', 'uHW'].forEach(function (k) { u[k] = gl.getUniformLocation(p, k) })
+            return { p: p, u: u, n: attrs.length }
           }
-
-          function shader(type, src) {
-            var s = gl.createShader(type)
-            gl.shaderSource(s, src)
-            gl.compileShader(s)
-            return s
-          }
-          var prog = gl.createProgram()
-          gl.attachShader(prog, shader(gl.VERTEX_SHADER,
-            'attribute vec3 aP;attribute vec3 aN;uniform mat4 uM;uniform mat4 uVP;varying vec3 vN;varying vec3 vW;' +
-            'void main(){vec4 w=uM*vec4(aP,1.0);vW=w.xyz;vN=(uM*vec4(aN,0.0)).xyz;gl_Position=uVP*w;}'))
-          gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, [
-            'precision mediump float;',
-            'varying vec3 vN;varying vec3 vW;',
-            'uniform vec3 uEye;uniform float uMode;uniform float uSweep;',
+          // The shine: two hard-edged diagonal bands of light that sweep across now and then.
+          var GLINT =
+            'uniform float uSweep;uniform float uPx;' +
+            'float band(float d,float w){return 1.-smoothstep(w-uPx,w+uPx,abs(d));}' +
+            'float glint(vec2 w){float s=dot(w,vec2(.707))-uSweep;return max(band(s,.1),.7*band(s-.23,.03));}' +
             // GOLD is the hero mark's colour (--color-gold #bbb399), so the crystal lands as that mark.
-            'const vec3 WHITE=vec3(1.);const vec3 GOLD=vec3(.733,.702,.6);const vec3 SHEEN=vec3(.93,.91,.84);',
-            // Fake studio: a soft top light, strip lights around, a faint bounce from below.
-            'vec3 env(vec3 r){float top=smoothstep(.35,.95,r.y);float ang=atan(r.z,r.x);',
-            'float strips=pow(max(0.,sin(ang*3.)),18.)*smoothstep(-.3,.5,r.y);',
-            'return WHITE*(top*.85+strips*1.3+smoothstep(-.1,-.9,r.y)*.15);}',
-            'void main(){',
-            // A diagonal band of light that sweeps across the crystal every few seconds.
-            ' float sw=exp(-pow((vW.x*.707+vW.y*.707-uSweep)*3.2,2.));',
-            ' vec3 N=normalize(vN)*(uMode>.5&&uMode<1.5?-1.:1.);vec3 V=normalize(uEye-vW);',
-            ' vec3 L=normalize(vec3(-.55,.75,.6));float d=max(dot(N,L),0.);float ndv=max(dot(N,V),0.);',
-            ' vec3 R=reflect(-V,N);vec3 H=normalize(L+V);float fr=pow(1.-ndv,2.5);',
-            ' vec3 col;float a=1.;',
-            ' if(uMode>1.5){', // gold strokes: brand gold where lit, a paler gold sheen on highlights
-            '  col=GOLD*(.5+.62*d)+env(R)*GOLD*.22+pow(max(dot(N,H),0.),40.)*SHEEN*.9+sw*SHEEN*.45;',
-            ' }else if(uMode>.5){', // inside of the glass, seen through it
-            '  col=vec3(.03)+env(R)*.05;',
-            ' }else{', // the glass facing us
-            '  col=vec3(.02)+vec3(.5)*.08*d+env(R)*(.1+.55*fr)+pow(max(dot(N,H),0.),90.)*WHITE*.9+sw*WHITE*.25;a=.8;',
-            ' }',
-            ' gl_FragColor=vec4(min(col,vec3(1.)),a);}',
-          ].join('\n')))
-          gl.linkProgram(prog)
-          if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) return null
-          gl.useProgram(prog)
+            'const vec3 GOLD=vec3(.733,.702,.6);const vec3 SHEEN=vec3(.97,.94,.86);'
+          // Facets: position in pixels from the canvas centre, aM = where the point sits in the flat
+          // mark (texture lookup), aC = flat facet tone + stroke brightness, aA = opacity.
+          var facetProg = program(
+            'attribute vec2 aP;attribute vec2 aM;attribute vec4 aC;attribute float aA;uniform vec2 uRes;uniform float uS;' +
+            'varying vec2 vM;varying vec4 vC;varying float vA;varying vec2 vW;' +
+            'void main(){vM=aM;vC=aC;vA=aA;vW=aP/uS;gl_Position=vec4(aP/(uRes*.5),0.,1.);}',
+            'precision mediump float;varying vec2 vM;varying vec4 vC;varying float vA;varying vec2 vW;uniform sampler2D uTex;' + GLINT +
+            'void main(){float ink=texture2D(uTex,(vM+' + TEX.toFixed(2) + ')/' + (2 * TEX).toFixed(2) + ').a;float g=glint(vW);' +
+            'vec3 col=mix(vC.rgb+g*.13,mix(GOLD*vC.a,SHEEN,g*.6),ink);float a=mix(vA,1.,ink);gl_FragColor=vec4(col*a,a);}',
+            ['aP', 'aM', 'aC', 'aA'])
+          // Lines (outline, facet edges): aV = (x, y) in pixels, d = signed distance across the line
+          // in pixels, a = opacity. Coverage falls off over one pixel at each edge of the line.
+          var lineProg = program(
+            'attribute vec4 aV;uniform vec2 uRes;uniform float uS;varying vec2 vDA;varying vec2 vW;' +
+            'void main(){vDA=aV.zw;vW=aV.xy/uS;gl_Position=vec4(aV.xy/(uRes*.5),0.,1.);}',
+            'precision mediump float;varying vec2 vDA;varying vec2 vW;uniform vec3 uCol;uniform float uHW;' + GLINT +
+            'void main(){float c=clamp(uHW+.5-abs(vDA.x),0.,1.)*vDA.y;gl_FragColor=vec4(mix(uCol,SHEEN,glint(vW)*.6)*c,c);}',
+            ['aV'])
+          if (!facetProg || !lineProg) return null
 
-          function buffer(data) {
-            var buf = gl.createBuffer()
-            gl.bindBuffer(gl.ARRAY_BUFFER, buf)
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.STATIC_DRAW)
-            return { buf: buf, count: data.length / 6 }
-          }
-          var bodyBuf = buffer(body), lineBuf = buffer(lines), outlineBuf = buffer(outline)
-          var aP = gl.getAttribLocation(prog, 'aP'), aN = gl.getAttribLocation(prog, 'aN')
-          gl.enableVertexAttribArray(aP)
-          gl.enableVertexAttribArray(aN)
-          var U = {}
-          ;['uM', 'uVP', 'uEye', 'uMode', 'uSweep'].forEach(function (k) { U[k] = gl.getUniformLocation(prog, k) })
-          function draw(b, mode) {
-            gl.bindBuffer(gl.ARRAY_BUFFER, b.buf)
-            gl.vertexAttribPointer(aP, 3, gl.FLOAT, false, 24, 0)
-            gl.vertexAttribPointer(aN, 3, gl.FLOAT, false, 24, 12)
-            gl.uniform1f(U.uMode, mode)
-            gl.drawArrays(gl.TRIANGLES, 0, b.count)
-          }
+          var tex = gl.createTexture()
+          gl.bindTexture(gl.TEXTURE_2D, tex)
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tc)
+          gl.generateMipmap(gl.TEXTURE_2D)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
+          // Keeps the strokes sharp on facets turned away from us.
+          var aniso = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic')
+          if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)))
 
-          // Column-major 4x4 helpers.
-          function mul(m, n) {
-            var o = new Float32Array(16)
-            for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) {
-              o[c * 4 + r] = m[r] * n[c * 4] + m[4 + r] * n[c * 4 + 1] + m[8 + r] * n[c * 4 + 2] + m[12 + r] * n[c * 4 + 3]
-            }
-            return o
-          }
-          function rotY(t) { var c = Math.cos(t), s = Math.sin(t); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1] }
-          function move(x, y, z, k) { return [k, 0, 0, 0, 0, k, 0, 0, 0, 0, k, 0, x, y, z, 1] }
-
-          var EYE = 12
-          gl.enable(gl.DEPTH_TEST)
+          var buf = gl.createBuffer()
+          gl.bindBuffer(gl.ARRAY_BUFFER, buf)
           gl.enable(gl.BLEND)
-          gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
-          gl.uniform3f(U.uEye, 0, 0, EYE)
+          gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
 
-          var angle = 0, last = 0, speed = 0, settle = null
+          var current = null
+          function use(prog) {
+            if (current === prog) return
+            for (var i = 0; i < 4; i++) i < prog.n ? gl.enableVertexAttribArray(i) : gl.disableVertexAttribArray(i)
+            gl.useProgram(prog.p)
+            current = prog
+          }
+          function drawFacets(data) {
+            if (!data.length) return
+            use(facetProg)
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW)
+            gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 36, 0)
+            gl.vertexAttribPointer(1, 2, gl.FLOAT, false, 36, 8)
+            gl.vertexAttribPointer(2, 4, gl.FLOAT, false, 36, 16)
+            gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 36, 32)
+            gl.drawArrays(gl.TRIANGLES, 0, data.length / 9)
+          }
+          function drawLines(data, col, hw) {
+            if (!data.length) return
+            use(lineProg)
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(data), gl.DYNAMIC_DRAW)
+            gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 16, 0)
+            gl.uniform3f(lineProg.u.uCol, col[0], col[1], col[2])
+            gl.uniform1f(lineProg.u.uHW, hw)
+            gl.drawArrays(gl.TRIANGLES, 0, data.length / 4)
+          }
+
+          // A flat line of constant width along pts ([x, y, opacity] in pixels), as triangles.
+          // Joins are mitred so the width stays even through the curves.
+          function ribbon(pts, closed, ext, out) {
+            var n = pts.length, L = [], Rt = []
+            if (n < 2) return
+            for (var i = 0; i < n; i++) {
+              var p = pts[i]
+              var a = closed ? pts[(i - 1 + n) % n] : pts[Math.max(i - 1, 0)]
+              var b = closed ? pts[(i + 1) % n] : pts[Math.min(i + 1, n - 1)]
+              var d1 = unit2(p[0] - a[0], p[1] - a[1]), d2 = unit2(b[0] - p[0], b[1] - p[1])
+              if (a === p) d1 = d2
+              if (b === p) d2 = d1
+              var t = unit2(d1[0] + d2[0], d1[1] + d2[1])
+              var nx = -t[1], ny = t[0]
+              var m = ext / Math.max(0.6, nx * -d1[1] + ny * d1[0])
+              L.push([p[0] + nx * m, p[1] + ny * m, p[2]])
+              Rt.push([p[0] - nx * m, p[1] - ny * m, p[2]])
+            }
+            var segs = closed ? n : n - 1
+            for (i = 0; i < segs; i++) {
+              var j = (i + 1) % n
+              if (pts[i][2] + pts[j][2] < 0.004) continue
+              out.push(
+                L[i][0], L[i][1], ext, L[i][2], Rt[i][0], Rt[i][1], -ext, Rt[i][2], L[j][0], L[j][1], ext, L[j][2],
+                Rt[i][0], Rt[i][1], -ext, Rt[i][2], Rt[j][0], Rt[j][1], -ext, Rt[j][2], L[j][0], L[j][1], ext, L[j][2]
+              )
+            }
+          }
+
+          // Flat palette: facets run from SHADE (turned from the light) to LIT (facing it); INSIDE is
+          // the far side of the crystal, seen through the near facets.
+          var SHADE = [0.035, 0.035, 0.035], LIT = [0.43, 0.405, 0.35], INSIDE = [0.03, 0.03, 0.03]
+          var GOLD = [0.733, 0.702, 0.6], NEAR_ALPHA = 0.8, FAR_INK = 0.45
+          var LIGHT = unit3([-0.7, 0.6, 0.4]) // from the upper left, slightly in front
+
+          var turnS = TURN / 1000 // seconds per full turn
+          var angle = 0, speed = 0, settle = null
+          // t: seconds since the loader started. Each turn is one full circle, eased in and out: it
+          // starts gently, glides, and comes to rest face-on at every whole multiple of turnS.
           // settleP (0…1, optional): ease the spin to a stop exactly facing front, starting at the
           // current speed (Hermite curve), so the crystal lands as the flat logo.
           function render(t, exit, settleP) {
@@ -379,55 +415,85 @@
             if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h }
             gl.viewport(0, 0, w, h)
 
-            var dt = Math.min(t - last, 0.05)
-            last = t
-            // Spins continuously, easing off while the logo faces us (front and back) so it reads,
-            // and spins up as the loader leaves.
+            var turns = t / turnS, whole = Math.floor(turns), phase = turns - whole
             if (settleP == null) {
-              var s = Math.sin(angle)
-              speed = still ? 0 : 0.35 + 1.3 * s * s + exit * exit * 10
-              angle += dt * speed
+              angle = still ? 0 : TAU * (whole + (1 - Math.cos(Math.PI * phase)) / 2)
+              speed = still ? 0 : ((TAU / turnS) * Math.PI * Math.sin(Math.PI * phase)) / 2
             } else {
               if (!settle) {
                 var span = speed * render.settleSeconds // distance the current speed would cover
-                var to = Math.ceil((angle + 0.6 * span) / Math.PI) * Math.PI // next front-facing angle
+                var to = Math.ceil((angle + 0.6 * span) / Math.PI - 1e-6) * Math.PI // next front-facing angle
                 settle = { from: angle, by: to - angle, push: span }
               }
               var p = Math.min(settleP, 1), p2 = p * p, p3 = p2 * p
               angle = settle.from + settle.push * (p3 - 2 * p2 + p) + settle.by * (3 * p2 - 2 * p3)
             }
-            var intro = still ? 1 : 1 - Math.pow(1 - Math.min(t / 1.6, 1), 3)
+            var intro = still ? 1 : 1 - Math.pow(1 - Math.min(t / 0.9, 1), 3)
             var k = (0.72 + 0.28 * intro) * (1 + 0.3 * exit * exit)
+            var S = (h / VIEW) * k // pixels per mark unit
+            // One shine sweep per turn, through the middle of it (none while at rest).
+            var sweep = (phase - 0.15) / 0.7
 
-            // Straight-on front view: camera at eye level with a long, flat lens.
-            var f = 1 / Math.tan(0.17), asp = w / h, n = 0.1, fa = 50
-            var P = [f / asp, 0, 0, 0, 0, f, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, (2 * fa * n) / (n - fa), 0]
-            gl.uniformMatrix4fv(U.uVP, false, mul(P, move(0, 0, -EYE, 1)))
-            var cycle = (t + 1.2) % 3.2
-            gl.uniform1f(U.uSweep, cycle < 1.1 ? -2.4 + (cycle / 1.1) * 4.8 : 99)
-            var spinning = mul(move(0, 0, 0, k), rotY(angle)), facing = move(0, 0, 0, k)
-
+            ;[facetProg, lineProg].forEach(function (prog) {
+              gl.useProgram(prog.p)
+              gl.uniform2f(prog.u.uRes, w, h)
+              gl.uniform1f(prog.u.uS, S)
+              gl.uniform1f(prog.u.uPx, 1 / S)
+              gl.uniform1f(prog.u.uSweep, !still && settleP == null && sweep > 0 && sweep < 1 ? -2.4 + sweep * 4.8 : 99)
+            })
+            current = null // attribute arrays are re-enabled by the next draw
             gl.clearColor(0, 0, 0, 0)
-            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
-            gl.depthMask(true)
-            gl.uniformMatrix4fv(U.uM, false, spinning)
-            gl.enable(gl.CULL_FACE)
-            gl.cullFace(gl.FRONT)
-            draw(bodyBuf, 1) // inside of the glass
-            gl.disable(gl.CULL_FACE)
-            draw(lineBuf, 2) // strokes, front and back
-            gl.uniformMatrix4fv(U.uM, false, facing)
-            draw(outlineBuf, 2) // the silhouette outline never turns away from us
-            gl.uniformMatrix4fv(U.uM, false, spinning)
-            gl.enable(gl.CULL_FACE)
-            gl.cullFace(gl.BACK)
-            gl.depthMask(false)
-            draw(bodyBuf, 0) // glass in front: dims the strokes on the far side
-            gl.depthMask(true)
+            gl.clear(gl.COLOR_BUFFER_BIT)
+
+            // Turn the body about its axis; the view is orthographic, so a point lands at (x, y).
+            var cs = Math.cos(angle), sn = Math.sin(angle), widest = 0
+            var P = verts.map(function (v) {
+              var x = v[0] * cs + v[2] * sn
+              widest = Math.max(widest, x)
+              return [x * S, v[1] * S]
+            })
+            // Far facets first (seen through the glass: dark, strokes dim), then the near ones, each
+            // one flat tone from how squarely it faces the light. A convex body seen orthographically
+            // needs no depth sorting: each pixel has exactly one far and one near facet.
+            var far = [], near = [], nz = []
+            facets.forEach(function (f, fi) {
+              var n = f.n, x = n[0] * cs + n[2] * sn, z = -n[0] * sn + n[2] * cs
+              nz[fi] = z
+              var col = INSIDE, ink = FAR_INK, a = 1, out = far
+              if (z > 0) {
+                var lit = Math.max(0, Math.min(1, 0.5 + 0.5 * (x * LIGHT[0] + n[1] * LIGHT[1] + z * LIGHT[2])))
+                lit *= lit
+                col = SHADE.map(function (d, j) { return d + (LIT[j] - d) * lit })
+                ink = 0.84 + 0.26 * lit
+                a = NEAR_ALPHA
+                out = near
+              }
+              f.v.forEach(function (vi) {
+                out.push(P[vi][0], P[vi][1], verts[vi][0], verts[vi][1] + GY, col[0], col[1], col[2], ink, a)
+              })
+            })
+            drawFacets(far)
+            drawFacets(near)
+
+            // Facet edges on the near side: hairlines of light, fading out as they turn edge-on.
+            var hair = 0.5 * dpr, lines = []
+            edges.forEach(function (e) {
+              var z = Math.max.apply(null, e.f.map(function (fi) { return nz[fi] }))
+              if (z <= 0) return
+              var A = P[e.a], B = P[e.b], o = 0.16 * Math.min(1, z / 0.35)
+              ribbon([[A[0], A[1], o], [B[0], B[1], o]], false, hair + 1, lines)
+            })
+            drawLines(lines, [1, 1, 1], hair)
+
+            // The outline: the silhouette, always facing us, as wide as the crystal is right now.
+            var sx = (widest / R) * S, hw = HALF * S
+            lines = []
+            ribbon(outline.map(function (q) { return [q[0] * sx, q[1] * S, 1] }), true, hw + 1, lines)
+            drawLines(lines, GOLD, hw)
           }
           // Height of the crystal (outline included) as a share of the canvas height, at full size.
-          render.heightRatio = (2 * (HO + TUBE)) / (2 * EYE * Math.tan(0.17))
-          render.settleSeconds = 1.15
+          render.heightRatio = (2 * (HO + HALF)) / VIEW
+          render.settleSeconds = 1.5
           render.dispose = function () {
             var lose = gl.getExtension('WEBGL_lose_context')
             if (lose) lose.loseContext()
@@ -448,7 +514,7 @@
         // nothing visible to land on (other pages, scrolled away, no WebGL, reduced motion).
         function planHandoff() {
           var target = document.querySelector('[data-preloader-target]')
-          if (!target || !crystal || still || seen) return null
+          if (!target || !crystal || still) return null
           root.classList.add('pl-handoff') // hero mark skips its own entrance: we deliver it
           target.style.opacity = '0'
           var mark = target.querySelector('svg') || target
@@ -480,16 +546,21 @@
         }
 
         var MOVE = crystal ? crystal.settleSeconds * 1000 : 0, FADE_AT = MOVE - 150, FADE = 450
-        var t0 = performance.now(), prog = 0, out = 0, handoff = null
+        // Leave only as a turn completes (crystal at rest, face-on), so the animation is never cut
+        // short. The bar fills in step with the first turn; if the page is still loading then, it
+        // waits just short of full until the turn that ends after the load.
+        var spin = crystal && !still ? TURN : 0
+        var t0 = performance.now(), prevT = 0, holdT = 0, out = 0, handoff = null
         function frame(now) {
           var t = now - t0
-          var done = loaded && t >= MIN
-          var target = done ? 1 : 0.9 * (1 - Math.exp(-t / Math.max(MIN / 2.5, seen ? 600 : 1200)))
-          prog += (target - prog) * (done ? 0.16 : 0.06)
-          bar.style.transform = 'scaleX(' + prog.toFixed(4) + ')'
-          if (!out && done && prog > 0.995) {
+          var turnEnd = spin && Math.floor(t / spin) > Math.floor(prevT / spin) ? Math.floor(t / spin) * spin : 0
+          prevT = t
+          if (!out) bar.style.transform = 'scaleX(' + (Math.min(t / MIN, 1) * (loaded ? 1 : 0.94)).toFixed(4) + ')'
+          if (!out && loaded && t >= MIN && (!spin || turnEnd)) {
             out = now
-            try { sessionStorage.setItem('awerton-intro', '1') } catch (e) {}
+            holdT = turnEnd || t // the crystal stays put from here on (exactly face-on at a turn end)
+            bar.style.transform = 'scaleX(1)'
+            if (crystal) crystal(holdT / 1000, 0)
             root.classList.remove('pl-lock') // release scrolling and the page's entrance animations
             scrollToHash()
             handoff = planHandoff()
@@ -503,7 +574,7 @@
             var e = p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2
             stage.style.transform =
               'translate(' + (handoff.dx * e).toFixed(2) + 'px,' + (handoff.dy * e).toFixed(2) + 'px) scale(' + (1 + (handoff.scale - 1) * e).toFixed(4) + ')'
-            crystal(t / 1000, 0, p)
+            crystal(holdT / 1000, 0, p)
             // …then crossfade from the 3D crystal into the real mark.
             var x = Math.min(Math.max((since - FADE_AT) / FADE, 0), 1)
             canvas.style.opacity = String(1 - x)
@@ -512,7 +583,7 @@
             handoff.target.style.opacity = ''
           } else {
             var exit = out ? Math.min(since / 900, 1) : 0
-            if (crystal) crystal(t / 1000, exit)
+            if (crystal) crystal((out ? holdT : t) / 1000, exit)
             if (exit < 1) return requestAnimationFrame(frame)
           }
           if (crystal) crystal.dispose()

@@ -11,8 +11,8 @@ const link = (key, href = '#') => ({ key, href })
 
 const columns = [
   { key: 'info', links: [link('terms'), link('privacy'), link('cookies')] },
-  // Main mirrors the header navigation, plus the restaurant.
-  { key: 'main', links: [...navLinks, link('restaurant')] },
+  // Main mirrors the header navigation, plus the restaurant's case page.
+  { key: 'main', links: [...navLinks, link('restaurant', '/portfolio/aristo-restaurant')] },
   { key: 'other', links: [link('rules'), link('blog')] },
 ]
 

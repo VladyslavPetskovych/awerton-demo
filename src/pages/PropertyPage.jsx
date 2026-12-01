@@ -6,13 +6,20 @@ import { PillButton } from '../components/ui'
 import { hd, propertyText } from '../content/portfolio'
 import { useDocumentTitle, useI18n } from '../i18n'
 
+/** "AWERTON · since 2023" while we still manage it, otherwise "AWERTON · 2019–2025". */
+function managementPeriod(property, t) {
+  const years = property.to ? `${property.from}–${property.to}` : `${t.property.since} ${property.from}`
+  return `${t.property.managedBy} · ${years}`
+}
+
 /*
- * One page per portfolio property: /portfolio/aristo, /portfolio/prime-rest,
- * /portfolio/royal-apart. There is no frame for this page in the design, so it uses the
- * brand's type, colours and gutters (25px mobile, 40px tablet, 60px from xl) in its own
- * editorial layout: a full-screen photo hero carrying the property's logo and key facts,
- * a two-column story with offset photos, a photo band over the numbered "our role"
- * columns, then the gallery.
+ * One page per portfolio case: /portfolio/<slug> for every case in src/content/portfolio
+ * (all of them are listed on /cases). There is no frame for this page in the design, so it
+ * uses the brand's type, colours and gutters (25px mobile, 40px tablet, 60px from xl) in its
+ * own editorial layout: a full-screen photo hero carrying the property's logo (or its name)
+ * and key facts, a two-column story with offset photos, a photo band over the numbered
+ * "our role" columns, then videos and the gallery. Photos, videos and the logo are optional
+ * — a case without them gets the same page minus those parts.
  */
 
 const pageX = 'px-[25px] md:px-10 xl:px-[60px]'
@@ -33,25 +40,44 @@ function PropertyHero({ property, text }) {
     [labels.location, t.property.city],
     [labels.character, text.facts.character],
     [labels.idealFor, text.facts.idealFor],
-    [labels.management, t.property.managedBy],
+    [labels.management, managementPeriod(property, t)],
   ]
 
   return (
     <section id="top" className="relative flex min-h-[min(100svh,1000px)] flex-col overflow-hidden bg-ink text-ivory">
-      <img
-        {...hd(property.hero)}
-        sizes="100vw"
-        alt={text.hero.imageAlt}
-        data-parallax="90"
-        className="absolute inset-0 h-full w-full animate-slow-zoom object-cover object-center"
-        fetchPriority="high"
-      />
+      {property.heroVideo ? (
+        // Silent looping background clip; its poster shows until it starts playing.
+        <video
+          autoPlay
+          muted
+          loop
+          playsInline
+          preload="auto"
+          poster={property.heroVideo.poster}
+          aria-label={text.hero.imageAlt}
+          style={property.heroPosition ? { objectPosition: property.heroPosition } : undefined}
+          data-parallax="90"
+          className="absolute inset-0 h-full w-full animate-slow-zoom object-cover object-center"
+        >
+          <source src={property.heroVideo.src} type="video/mp4" />
+        </video>
+      ) : (
+        <img
+          {...hd(property.hero)}
+          sizes="100vw"
+          alt={text.hero.imageAlt}
+          style={property.heroPosition ? { objectPosition: property.heroPosition } : undefined}
+          data-parallax="90"
+          className="absolute inset-0 h-full w-full animate-slow-zoom object-cover object-center"
+          fetchPriority="high"
+        />
+      )}
       {/* Darker at the top (header) and bottom (facts), lighter where the photo shows. */}
       <div aria-hidden="true" className="absolute inset-0 bg-linear-to-b from-ink/75 via-ink/30 to-ink/90 max-md:via-ink/50" />
 
       <div className={`${container} relative flex flex-1 flex-col pt-[100px] md:pt-[150px] lg:pt-[160px]`}>
         <nav aria-label={t.property.breadcrumb} className="font-sans text-sm leading-none font-light text-ivory/70 uppercase">
-          <a href={href('/#portfolio')} className="transition-colors hover:text-gold">
+          <a href={href('/cases')} className="transition-colors hover:text-gold">
             {t.property.breadcrumb}
           </a>
           <span aria-hidden="true" className="mx-2.5">/</span>
@@ -62,13 +88,20 @@ function PropertyHero({ property, text }) {
           <p className={`${eyebrow} text-ivory/85 max-md:text-sm`}>
             {t.portfolio.categories[property.key]} · {t.property.city}
           </p>
-          <h1 className="mt-7 lg:mt-9">
-            <img
-              src={property.logo}
-              alt={property.name}
-              className="mx-auto h-auto w-[230px] drop-shadow-[0_2px_30px_rgba(0,0,0,0.5)] md:w-[320px] lg:w-[380px]"
-            />
-          </h1>
+          {property.logo ? (
+            <h1 className="mt-7 lg:mt-9">
+              <img
+                src={property.logo}
+                alt={property.name}
+                className="mx-auto h-auto w-[230px] drop-shadow-[0_2px_30px_rgba(0,0,0,0.5)] md:w-[320px] lg:w-[380px]"
+              />
+            </h1>
+          ) : (
+            // No logo file: the name, set large in the brand serif.
+            <h1 className="mt-6 font-serif text-[40px] leading-[46px] font-normal uppercase drop-shadow-[0_2px_30px_rgba(0,0,0,0.5)] md:text-[56px] md:leading-[62px] lg:mt-8 lg:text-[72px] lg:leading-[78px]">
+              {property.name}
+            </h1>
+          )}
           <p className={`${body} mt-7 max-w-[560px] text-ivory/90 lg:mt-9`}>{text.hero.paragraphs[0]}</p>
         </div>
 
@@ -122,22 +155,24 @@ function Story({ property, text }) {
         </div>
 
         {/* Offset pair: a wide photo and a taller one stepped down beside it. */}
-        <div className="mt-[44px] grid grid-cols-[7fr_5fr] items-start gap-3 md:gap-6 lg:mt-[80px]">
-          <img
-            {...hd(property.intro[0])}
-            sizes="(min-width: 1024px) 55vw, 58vw"
-            alt={copy.alts[0]}
-            className="aspect-[4/3] w-full rounded-[3px] object-cover object-center"
-            loading="lazy"
-          />
-          <img
-            {...hd(property.intro[1])}
-            sizes="(min-width: 1024px) 40vw, 42vw"
-            alt={copy.alts[1]}
-            className="mt-[36px] aspect-[4/5] w-full rounded-[3px] object-cover object-center lg:mt-[120px]"
-            loading="lazy"
-          />
-        </div>
+        {property.intro?.length === 2 && (
+          <div className="mt-[44px] grid grid-cols-[7fr_5fr] items-start gap-3 md:gap-6 lg:mt-[80px]">
+            <img
+              {...hd(property.intro[0])}
+              sizes="(min-width: 1024px) 55vw, 58vw"
+              alt={copy.alts[0]}
+              className="aspect-[4/3] w-full rounded-[3px] object-cover object-center"
+              loading="lazy"
+            />
+            <img
+              {...hd(property.intro[1])}
+              sizes="(min-width: 1024px) 40vw, 42vw"
+              alt={copy.alts[1]}
+              className="mt-[36px] aspect-[4/5] w-full rounded-[3px] object-cover object-center lg:mt-[120px]"
+              loading="lazy"
+            />
+          </div>
+        )}
       </div>
     </section>
   )
@@ -151,19 +186,25 @@ function Approach({ property, text }) {
   return (
     <section className="bg-[#0f1111] text-parchment">
       {/* Photo band fading into the dark section below. */}
-      <div className="relative h-[min(48vh,440px)] min-h-[300px] overflow-hidden lg:h-[min(62vh,640px)]">
-        <img
-          {...hd(property.approach)}
-          data-parallax="70"
-          sizes="100vw"
-          alt={copy.imageAlt}
-          className="absolute inset-0 h-full w-full object-cover object-center"
-          loading="lazy"
-        />
-        <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/5 bg-linear-to-b from-transparent to-[#0f1111]" />
-      </div>
+      {property.approach && (
+        <div className="relative h-[min(48vh,440px)] min-h-[300px] overflow-hidden lg:h-[min(62vh,640px)]">
+          <img
+            {...hd(property.approach)}
+            data-parallax="70"
+            sizes="100vw"
+            alt={copy.imageAlt}
+            className="absolute inset-0 h-full w-full object-cover object-center"
+            loading="lazy"
+          />
+          <div aria-hidden="true" className="absolute inset-x-0 bottom-0 h-2/5 bg-linear-to-b from-transparent to-[#0f1111]" />
+        </div>
+      )}
 
-      <div className={`${container} pt-[28px] pb-[56px] lg:pt-[40px] lg:pb-[96px]`}>
+      <div
+        className={`${container} pb-[56px] lg:pb-[96px] ${
+          property.approach ? 'pt-[28px] lg:pt-[40px]' : 'pt-[52px] lg:pt-[96px]'
+        }`}
+      >
         <div className="lg:flex lg:items-end lg:justify-between lg:gap-10">
           <div>
             <p className={`${eyebrow} text-parchment/85`}>{copy.eyebrow}</p>
@@ -475,6 +516,7 @@ function Lightbox({ photos, alts, index, onChange, onClose }) {
 function Gallery({ property, text }) {
   const { t } = useI18n()
   const [open, setOpen] = useState(null)
+  if (!property.gallery?.length || !text.gallery) return null
   const photos = property.gallery
   const alts = text.gallery.alts
   // Mobile grid: the first photo spans both columns; if that leaves an odd one out, the
